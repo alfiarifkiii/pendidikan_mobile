@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../data/app_session.dart';
@@ -22,7 +24,50 @@ class _KuisPageState extends State<KuisPage> {
   int? _jawabanDipilih;
   bool _selesai = false;
 
+  // State khusus Timer Kuis Spesial
+  bool _isKuisSpesial = false;
+  int _sisaDetik = 0;
+  bool _waktuHabis = false;
+  Timer? _timer;
+
+  void _hentikanTimer() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  void _mulaiTimerSpesial(int durasiDetik) {
+    _hentikanTimer();
+    _sisaDetik = durasiDetik;
+    _waktuHabis = false;
+
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_sisaDetik <= 1) {
+        timer.cancel();
+        setState(() {
+          _sisaDetik = 0;
+          _waktuHabis = true;
+        });
+        _selesaikanKuis();
+      } else {
+        setState(() {
+          _sisaDetik--;
+        });
+      }
+    });
+  }
+
+  String _formatWaktu(int totalDetik) {
+    final menit = (totalDetik ~/ 60).toString().padLeft(2, '0');
+    final detik = (totalDetik % 60).toString().padLeft(2, '0');
+    return '$menit:$detik';
+  }
+
   void _mulaiKuis(String mapel, Color warna) {
+    _hentikanTimer();
     final bool isSemuaPelajaran = mapel == 'Semua Pelajaran';
 
     final List<Soal> sumberSoal = isSemuaPelajaran
@@ -35,6 +80,8 @@ class _KuisPageState extends State<KuisPage> {
     final List<Soal> soalTerpilih = sumberSoal.take(batasSoal).toList();
 
     setState(() {
+      _isKuisSpesial = false;
+      _waktuHabis = false;
       _mapelDipilih = mapel;
       _warnaAktif = warna;
       _soalAktif = soalTerpilih;
@@ -45,10 +92,37 @@ class _KuisPageState extends State<KuisPage> {
     });
   }
 
+  void _mulaiKuisSpesial() {
+    final config = AppSession.kuisSpesial.value;
+    if (config.daftarSoal.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Soal Kuis Spesial belum diisi oleh Admin.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _isKuisSpesial = true;
+      _mapelDipilih = 'Kuis Spesial: ${config.judul}';
+      _warnaAktif = Colors.orange.shade700;
+      _soalAktif = List<Soal>.from(config.daftarSoal);
+      _nomor = 0;
+      _skor = 0;
+      _jawabanDipilih = null;
+      _selesai = false;
+    });
+
+    _mulaiTimerSpesial(config.durasiDetik);
+  }
+
   void _kembaliPilihMapel() {
+    _hentikanTimer();
     setState(() {
       _mapelDipilih = null;
       _selesai = false;
+      _isKuisSpesial = false;
     });
   }
 
@@ -60,22 +134,41 @@ class _KuisPageState extends State<KuisPage> {
     });
   }
 
-  void _lanjut() {
+  void _selesaikanKuis() {
+    _hentikanTimer();
+    if (_selesai) return;
+
+    final nilaiAkhir = _soalAktif.isEmpty
+        ? 0
+        : (_skor / _soalAktif.length * 100).round();
+
+    AppSession.catatHasilKuis(
+      mataPelajaran: _mapelDipilih!,
+      skor: nilaiAkhir,
+      benar: _skor,
+      totalSoal: _soalAktif.length,
+    );
+
     setState(() {
-      if (_nomor < _soalAktif.length - 1) {
+      _selesai = true;
+    });
+  }
+
+  void _lanjut() {
+    if (_nomor < _soalAktif.length - 1) {
+      setState(() {
         _nomor++;
         _jawabanDipilih = null;
-      } else {
-        _selesai = true;
-        final nilaiAkhir = (_skor / _soalAktif.length * 100).round();
-        AppSession.catatHasilKuis(
-          mataPelajaran: _mapelDipilih!,
-          skor: nilaiAkhir,
-          benar: _skor,
-          totalSoal: _soalAktif.length,
-        );
-      }
-    });
+      });
+    } else {
+      _selesaikanKuis();
+    }
+  }
+
+  @override
+  void dispose() {
+    _hentikanTimer();
+    super.dispose();
   }
 
   @override
@@ -101,55 +194,101 @@ class _KuisPageState extends State<KuisPage> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ClayCard(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF7C5CFA), Color(0xFFA78BFA)],
-                  ),
-                  padding: const EdgeInsets.all(24),
-                  child: const Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Uji Kepintaranmu!',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                            SizedBox(height: 6),
-                            Text(
-                              'Pilih kuis campuran (20 soal) atau fokus pada satu mata pelajaran (10 soal acak)!',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 13.5,
-                              ),
-                            ),
-                          ],
-                        ),
+                // BANNER KUIS SPESIAL BERBATAS WAKTU DARI ADMIN
+                ValueListenableBuilder<KuisSpesialConfig>(
+                  valueListenable: AppSession.kuisSpesial,
+                  builder: (context, config, _) {
+                    return ClayCard(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFFF9800), Color(0xFFFFB74D)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
                       ),
-                      SizedBox(width: 12),
-                      Icon(
-                        Icons.emoji_events_rounded,
-                        color: Colors.amberAccent,
-                        size: 64,
+                      padding: const EdgeInsets.all(22),
+                      onTap: _mulaiKuisSpesial,
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 62,
+                            height: 62,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withAlpha(55),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: const Icon(
+                              Icons.timer_rounded,
+                              color: Colors.white,
+                              size: 36,
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    'KUIS SPESIAL • WAKTU ${config.durasiDetik} DETIK',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: Colors.orange.shade800,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  config.judul,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  '${config.daftarSoal.length} soal khusus dari Admin • Klik untuk mulai!',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const CircleAvatar(
+                            backgroundColor: Colors.white,
+                            child: Icon(
+                              Icons.play_arrow_rounded,
+                              color: Colors.orange,
+                              size: 28,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
-                const SizedBox(height: 22),
+
+                const SizedBox(height: 24),
                 const Text(
-                  'Pilih Kategori Kuis',
+                  'Kuis Latihan Reguler',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
                     color: Color(0xFF2D264B),
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 ClayCard(
                   onTap: () =>
                       _mulaiKuis('Semua Pelajaran', const Color(0xFF7C5CFA)),
@@ -244,7 +383,7 @@ class _KuisPageState extends State<KuisPage> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '5 soal acak khusus ${m.judul}',
+                                  '10 soal acak khusus ${m.judul}',
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: Colors.grey.shade600,
@@ -271,9 +410,11 @@ class _KuisPageState extends State<KuisPage> {
     );
   }
 
-  // 2. LAYAR MENGERJAKAN SOAL
+  // 2. LAYAR MENGERJAKAN SOAL (DENGAN TIMER UNTUK KUIS SPESIAL)
   Widget _layarPertanyaan() {
     final s = _soalAktif[_nomor];
+    final bool waktuKritis = _isKuisSpesial && _sisaDetik <= 10;
+
     return SingleChildScrollView(
       child: ResponsiveContainer(
         maxWidth: 740,
@@ -286,24 +427,60 @@ class _KuisPageState extends State<KuisPage> {
                 TextButton.icon(
                   onPressed: _kembaliPilihMapel,
                   icon: const Icon(Icons.arrow_back_rounded),
-                  label: const Text('Ganti Mapel'),
+                  label: const Text('Batal'),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _warnaAktif.withAlpha(30),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Text(
-                    'Soal ${_nomor + 1} / ${_soalAktif.length}',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: _warnaAktif,
+                Row(
+                  children: [
+                    if (_isKuisSpesial) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: waktuKritis
+                              ? Colors.red
+                              : Colors.orange.shade700,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.timer_rounded,
+                              color: Colors.white,
+                              size: 16,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              _formatWaktu(_sisaDetik),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w900,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _warnaAktif.withAlpha(30),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        'Soal ${_nomor + 1} / ${_soalAktif.length}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: _warnaAktif,
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ],
             ),
@@ -424,7 +601,10 @@ class _KuisPageState extends State<KuisPage> {
 
   // 3. LAYAR HASIL & LENCANA
   Widget _layarHasilBintang() {
-    final nilai = (_skor / _soalAktif.length * 100).round();
+    final nilai = _soalAktif.isEmpty
+        ? 0
+        : (_skor / _soalAktif.length * 100).round();
+
     return SingleChildScrollView(
       child: ResponsiveContainer(
         maxWidth: 740,
@@ -432,8 +612,10 @@ class _KuisPageState extends State<KuisPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ClayCard(
-              gradient: const LinearGradient(
-                colors: [Color(0xFFEDE9FE), Color(0xFFD8B4FE)],
+              gradient: LinearGradient(
+                colors: _waktuHabis
+                    ? [Colors.red.shade100, Colors.orange.shade100]
+                    : [const Color(0xFFEDE9FE), const Color(0xFFD8B4FE)],
               ),
               padding: const EdgeInsets.all(24),
               child: Row(
@@ -443,16 +625,18 @@ class _KuisPageState extends State<KuisPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Kerja Bagus, ${AppSession.namaUser}!\nKamu Bintangnya! ⭐',
+                          _waktuHabis
+                              ? 'Waktu Habis! ⏰\nTetap Semangat, ${AppSession.namaUser}!'
+                              : 'Kerja Bagus, ${AppSession.namaUser}!\nKamu Bintangnya! ⭐',
                           style: const TextStyle(
-                            fontSize: 22,
+                            fontSize: 21,
                             fontWeight: FontWeight.w900,
                             color: Color(0xFF2D264B),
                           ),
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Hasil kuis $_mapelDipilih otomatis tersimpan di riwayat nilai.',
+                          'Hasil $_mapelDipilih sudah tercatat di riwayat nilai.',
                           style: const TextStyle(
                             fontSize: 13.5,
                             color: Color(0xFF4C1D95),
@@ -465,13 +649,15 @@ class _KuisPageState extends State<KuisPage> {
                     width: 82,
                     height: 82,
                     decoration: BoxDecoration(
-                      color: Colors.amber,
+                      color: _waktuHabis ? Colors.redAccent : Colors.amber,
                       borderRadius: BorderRadius.circular(24),
                     ),
-                    child: const Icon(
-                      Icons.emoji_events_rounded,
+                    child: Icon(
+                      _waktuHabis
+                          ? Icons.timer_off_rounded
+                          : Icons.emoji_events_rounded,
                       color: Colors.white,
-                      size: 50,
+                      size: 48,
                     ),
                   ),
                 ],
@@ -512,41 +698,6 @@ class _KuisPageState extends State<KuisPage> {
                 ],
               ),
             ),
-            const SizedBox(height: 20),
-            const Text(
-              'Lencana Pencapaian',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: Color(0xFF2D264B),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                _badgeItem(
-                  Icons.pets_rounded,
-                  'Langkah Awal',
-                  const Color(0xFF7C5CFA),
-                ),
-                _badgeItem(
-                  Icons.calculate_rounded,
-                  'Jenius Angka',
-                  Colors.orange,
-                ),
-                _badgeItem(
-                  Icons.science_rounded,
-                  'Bintang Sains',
-                  Colors.green,
-                ),
-                _badgeItem(
-                  Icons.menu_book_rounded,
-                  'Suka Baca',
-                  Colors.pinkAccent,
-                ),
-              ],
-            ),
             const SizedBox(height: 24),
             Row(
               children: [
@@ -560,13 +711,19 @@ class _KuisPageState extends State<KuisPage> {
                       ),
                     ),
                     icon: const Icon(Icons.grid_view_rounded),
-                    label: const Text('Pilih Mapel Lain'),
+                    label: const Text('Kembali ke Daftar Kuis'),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: ElevatedButton.icon(
-                    onPressed: () => _mulaiKuis(_mapelDipilih!, _warnaAktif),
+                    onPressed: () {
+                      if (_isKuisSpesial) {
+                        _mulaiKuisSpesial();
+                      } else {
+                        _mulaiKuis(_mapelDipilih!, _warnaAktif);
+                      }
+                    },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF7C5CFA),
                       foregroundColor: Colors.white,
@@ -613,31 +770,6 @@ class _KuisPageState extends State<KuisPage> {
           ],
         ),
       ],
-    );
-  }
-
-  Widget _badgeItem(IconData icon, String title, Color warna) {
-    return Expanded(
-      child: Column(
-        children: [
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: warna.withAlpha(35),
-              shape: BoxShape.circle,
-              border: Border.all(color: warna.withAlpha(90), width: 2),
-            ),
-            child: Icon(icon, color: warna, size: 28),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
-          ),
-        ],
-      ),
     );
   }
 }

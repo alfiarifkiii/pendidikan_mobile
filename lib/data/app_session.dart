@@ -23,6 +23,18 @@ class HasilKuisMurid {
   });
 }
 
+class KuisSpesialConfig {
+  final String judul;
+  final int durasiDetik;
+  final List<Soal> daftarSoal;
+
+  const KuisSpesialConfig({
+    required this.judul,
+    required this.durasiDetik,
+    required this.daftarSoal,
+  });
+}
+
 class AppSession {
   static String namaUser = 'Juara';
   static bool isAdmin = false;
@@ -40,6 +52,35 @@ class AppSession {
       .toList();
 
   static final List<Soal> soalAktif = List<Soal>.from(daftarSoal);
+
+  // Konfigurasi Kuis Spesial (Bisa diubah & ditambah soalnya oleh Admin)
+  static final ValueNotifier<KuisSpesialConfig> kuisSpesial =
+      ValueNotifier<KuisSpesialConfig>(
+        KuisSpesialConfig(
+          judul: 'Tantangan Cerdas Cermat Mingguan',
+          durasiDetik: 60, // Default 60 detik (1 menit)
+          daftarSoal: [
+            const Soal(
+              mataPelajaran: 'Kuis Spesial',
+              pertanyaan: 'Planet terbesar di tata surya kita adalah ...',
+              pilihan: ['Bumi', 'Mars', 'Jupiter', 'Venus'],
+              jawaban: 2,
+            ),
+            const Soal(
+              mataPelajaran: 'Kuis Spesial',
+              pertanyaan: 'Hasil dari (15 × 4) + 20 adalah ...',
+              pilihan: ['60', '70', '80', '90'],
+              jawaban: 2,
+            ),
+            const Soal(
+              mataPelajaran: 'Kuis Spesial',
+              pertanyaan: 'Bahasa Inggris dari "Perpustakaan" adalah ...',
+              pilihan: ['Laboratory', 'Library', 'Canteen', 'Classroom'],
+              jawaban: 1,
+            ),
+          ],
+        ),
+      );
 
   static final ValueNotifier<List<HasilKuisMurid>> daftarHasilKuis =
       ValueNotifier<List<HasilKuisMurid>>([
@@ -93,6 +134,38 @@ class AppSession {
 
   static void hapusSoal(Soal soalTarget) {
     soalAktif.remove(soalTarget);
+  }
+
+  // Method khusus pengaturan Kuis Spesial oleh Admin
+  static void updateInfoKuisSpesial({
+    required String judulBaru,
+    required int durasiDetikBaru,
+  }) {
+    final lama = kuisSpesial.value;
+    kuisSpesial.value = KuisSpesialConfig(
+      judul: judulBaru.trim().isEmpty ? lama.judul : judulBaru.trim(),
+      durasiDetik: durasiDetikBaru < 10 ? 10 : durasiDetikBaru,
+      daftarSoal: lama.daftarSoal,
+    );
+  }
+
+  static void tambahSoalSpesial(Soal soalBaru) {
+    final lama = kuisSpesial.value;
+    kuisSpesial.value = KuisSpesialConfig(
+      judul: lama.judul,
+      durasiDetik: lama.durasiDetik,
+      daftarSoal: [...lama.daftarSoal, soalBaru],
+    );
+  }
+
+  static void hapusSoalSpesial(int index) {
+    final lama = kuisSpesial.value;
+    final listBaru = List<Soal>.from(lama.daftarSoal)..removeAt(index);
+    kuisSpesial.value = KuisSpesialConfig(
+      judul: lama.judul,
+      durasiDetik: lama.durasiDetik,
+      daftarSoal: listBaru,
+    );
   }
 
   static void catatHasilKuis({

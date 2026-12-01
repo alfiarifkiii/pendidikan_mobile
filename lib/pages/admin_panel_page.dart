@@ -14,7 +14,7 @@ class AdminPanelPage extends StatefulWidget {
 }
 
 class _AdminPanelPageState extends State<AdminPanelPage> {
-  int _subTab = 0; // 0 = Hasil Kuis, 1 = Kelola Materi, 2 = Kelola Soal
+  int _subTab = 0; // 0 = Hasil, 1 = Materi, 2 = Soal Reguler, 3 = Kuis Spesial
 
   // Controller Tambah Materi
   String _mapelMateri = AppSession.materiAktif.first.judul;
@@ -23,7 +23,7 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
   final _contohCtrl = TextEditingController();
   final _youtubeCtrl = TextEditingController();
 
-  // Controller Tambah Soal
+  // Controller Tambah Soal Reguler
   String _mapelSoal = AppSession.materiAktif.first.judul;
   final _pertanyaanCtrl = TextEditingController();
   final _opsiACtrl = TextEditingController();
@@ -31,6 +31,20 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
   final _opsiCCtrl = TextEditingController();
   final _opsiDCtrl = TextEditingController();
   int _kunciJawaban = 0;
+
+  // Controller Kuis Spesial
+  late final _judulSpesialCtrl = TextEditingController(
+    text: AppSession.kuisSpesial.value.judul,
+  );
+  late final _durasiSpesialCtrl = TextEditingController(
+    text: AppSession.kuisSpesial.value.durasiDetik.toString(),
+  );
+  final _tanyaSpesialCtrl = TextEditingController();
+  final _spesialACtrl = TextEditingController();
+  final _spesialBCtrl = TextEditingController();
+  final _spesialCCtrl = TextEditingController();
+  final _spesialDCtrl = TextEditingController();
+  int _kunciSpesial = 0;
 
   void _simpanMateriBaru() {
     if (_judulRingkasCtrl.text.trim().isEmpty ||
@@ -94,12 +108,6 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
               AppSession.hapusSubMateri(mapel, indexSub);
               Navigator.pop(dialogCtx);
               setState(() {});
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  backgroundColor: Colors.redAccent,
-                  content: Text('Materi berhasil dihapus.'),
-                ),
-              );
             },
             child: const Text('Hapus'),
           ),
@@ -172,16 +180,69 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
               AppSession.hapusSoal(soal);
               Navigator.pop(dialogCtx);
               setState(() {});
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  backgroundColor: Colors.redAccent,
-                  content: Text('Soal berhasil dihapus dari bank kuis.'),
-                ),
-              );
             },
             child: const Text('Hapus'),
           ),
         ],
+      ),
+    );
+  }
+
+  void _simpanPengaturanSpesial() {
+    final durasi = int.tryParse(_durasiSpesialCtrl.text.trim()) ?? 60;
+    AppSession.updateInfoKuisSpesial(
+      judulBaru: _judulSpesialCtrl.text,
+      durasiDetikBaru: durasi,
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: Colors.green,
+        content: Text(
+          'Pengaturan Kuis Spesial disimpan (Waktu: ${durasi < 10 ? 10 : durasi} detik)!',
+        ),
+      ),
+    );
+  }
+
+  void _simpanSoalSpesial() {
+    if (_tanyaSpesialCtrl.text.trim().isEmpty ||
+        _spesialACtrl.text.trim().isEmpty ||
+        _spesialBCtrl.text.trim().isEmpty ||
+        _spesialCCtrl.text.trim().isEmpty ||
+        _spesialDCtrl.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Isi pertanyaan dan semua pilihan jawaban (A–D)!'),
+        ),
+      );
+      return;
+    }
+
+    AppSession.tambahSoalSpesial(
+      Soal(
+        mataPelajaran: 'Kuis Spesial',
+        pertanyaan: _tanyaSpesialCtrl.text.trim(),
+        pilihan: [
+          _spesialACtrl.text.trim(),
+          _spesialBCtrl.text.trim(),
+          _spesialCCtrl.text.trim(),
+          _spesialDCtrl.text.trim(),
+        ],
+        jawaban: _kunciSpesial,
+      ),
+    );
+
+    _tanyaSpesialCtrl.clear();
+    _spesialACtrl.clear();
+    _spesialBCtrl.clear();
+    _spesialCCtrl.clear();
+    _spesialDCtrl.clear();
+    setState(() => _kunciSpesial = 0);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        backgroundColor: Colors.green,
+        content: Text('Soal Kuis Spesial berhasil ditambahkan!'),
       ),
     );
   }
@@ -197,6 +258,13 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
     _opsiBCtrl.dispose();
     _opsiCCtrl.dispose();
     _opsiDCtrl.dispose();
+    _judulSpesialCtrl.dispose();
+    _durasiSpesialCtrl.dispose();
+    _tanyaSpesialCtrl.dispose();
+    _spesialACtrl.dispose();
+    _spesialBCtrl.dispose();
+    _spesialCCtrl.dispose();
+    _spesialDCtrl.dispose();
     super.dispose();
   }
 
@@ -207,7 +275,6 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Banner Admin
             ClayCard(
               gradient: const LinearGradient(
                 colors: [Color(0xFF2D264B), Color(0xFF7C5CFA)],
@@ -229,7 +296,7 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
                         ),
                         SizedBox(height: 4),
                         Text(
-                          'Pantau nilai kuis murid serta kelola (tambah & hapus) materi pelajaran maupun soal kuis.',
+                          'Pantau nilai murid, kelola materi, soal reguler, serta atur Kuis Spesial berbatas waktu.',
                           style: TextStyle(color: Colors.white70, fontSize: 13),
                         ),
                       ],
@@ -246,21 +313,27 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
             ),
             const SizedBox(height: 18),
 
-            // Navigasi 3 Fitur Admin
-            Row(
-              children: [
-                _adminTabBtn(0, 'Hasil Kuis', Icons.leaderboard_rounded),
-                const SizedBox(width: 8),
-                _adminTabBtn(1, 'Materi', Icons.menu_book_rounded),
-                const SizedBox(width: 8),
-                _adminTabBtn(2, 'Soal Kuis', Icons.quiz_rounded),
-              ],
+            // Navigasi 4 Fitur Admin (Scrollable di layar sempit)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _adminTabBtn(0, 'Hasil Kuis', Icons.leaderboard_rounded),
+                  const SizedBox(width: 8),
+                  _adminTabBtn(1, 'Materi', Icons.menu_book_rounded),
+                  const SizedBox(width: 8),
+                  _adminTabBtn(2, 'Soal Kuis', Icons.quiz_rounded),
+                  const SizedBox(width: 8),
+                  _adminTabBtn(3, 'Kuis Spesial', Icons.timer_rounded),
+                ],
+              ),
             ),
             const SizedBox(height: 20),
 
             if (_subTab == 0) _viewHasilKuisMurid(),
             if (_subTab == 1) _kelolaMateriSection(),
             if (_subTab == 2) _kelolaSoalSection(),
+            if (_subTab == 3) _kelolaKuisSpesialSection(),
           ],
         ),
       ),
@@ -269,40 +342,38 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
 
   Widget _adminTabBtn(int index, String label, IconData icon) {
     final aktif = _subTab == index;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => _subTab = index),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            color: aktif ? const Color(0xFF7C5CFA) : Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF7C5CFA).withAlpha(20),
-                blurRadius: 10,
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 18,
+    return GestureDetector(
+      onTap: () => setState(() => _subTab = index),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: aktif ? const Color(0xFF7C5CFA) : Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF7C5CFA).withAlpha(20),
+              blurRadius: 10,
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 18,
+              color: aktif ? Colors.white : const Color(0xFF2D264B),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 13,
                 color: aktif ? Colors.white : const Color(0xFF2D264B),
               ),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                  color: aktif ? Colors.white : const Color(0xFF2D264B),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -427,7 +498,7 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
     );
   }
 
-  // 2. KELOLA MATERI (TAMBAH + DAFTAR & HAPUS)
+  // 2. KELOLA MATERI
   Widget _kelolaMateriSection() {
     final materiTerpilih = AppSession.materiAktif.firstWhere(
       (m) => m.judul == _mapelMateri,
@@ -508,8 +579,6 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
           ),
         ),
         const SizedBox(height: 24),
-
-        // Daftar Materi Aktif + Tombol Hapus
         Text(
           'Daftar Materi $_mapelMateri (${materiTerpilih.poin.length} Materi)',
           style: const TextStyle(
@@ -519,66 +588,58 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
           ),
         ),
         const SizedBox(height: 10),
-        if (materiTerpilih.poin.isEmpty)
-          const ClayCard(
-            child: Center(child: Text('Belum ada materi untuk pelajaran ini.')),
-          )
-        else
-          ...List.generate(materiTerpilih.poin.length, (idx) {
-            final sub = materiTerpilih.poin[idx];
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: ClayCard(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 16,
-                      backgroundColor: materiTerpilih.warna.withAlpha(35),
-                      child: Text(
-                        '${idx + 1}',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: materiTerpilih.warna,
-                        ),
+        ...List.generate(materiTerpilih.poin.length, (idx) {
+          final sub = materiTerpilih.poin[idx];
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: ClayCard(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 16,
+                    backgroundColor: materiTerpilih.warna.withAlpha(35),
+                    child: Text(
+                      '${idx + 1}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: materiTerpilih.warna,
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        sub.judulRingkas,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
-                          color: Color(0xFF2D264B),
-                        ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      sub.judulRingkas,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        color: Color(0xFF2D264B),
                       ),
                     ),
-                    IconButton(
-                      tooltip: 'Hapus Materi',
-                      icon: const Icon(
-                        Icons.delete_outline_rounded,
-                        color: Colors.red,
-                      ),
-                      onPressed: () => _konfirmasiHapusMateri(
-                        _mapelMateri,
-                        idx,
-                        sub.judulRingkas,
-                      ),
+                  ),
+                  IconButton(
+                    tooltip: 'Hapus Materi',
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      color: Colors.red,
                     ),
-                  ],
-                ),
+                    onPressed: () => _konfirmasiHapusMateri(
+                      _mapelMateri,
+                      idx,
+                      sub.judulRingkas,
+                    ),
+                  ),
+                ],
               ),
-            );
-          }),
+            ),
+          );
+        }),
       ],
     );
   }
 
-  // 3. KELOLA SOAL KUIS (TAMBAH + DAFTAR & HAPUS)
+  // 3. KELOLA SOAL REGULER
   Widget _kelolaSoalSection() {
     final daftarSoalMapel = AppSession.soalAktif
         .where((s) => s.mataPelajaran == _mapelSoal)
@@ -677,8 +738,6 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
           ),
         ),
         const SizedBox(height: 24),
-
-        // Daftar Bank Soal + Tombol Hapus
         Text(
           'Bank Soal $_mapelSoal (${daftarSoalMapel.length} Soal)',
           style: const TextStyle(
@@ -688,73 +747,290 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
           ),
         ),
         const SizedBox(height: 10),
-        if (daftarSoalMapel.isEmpty)
-          const ClayCard(
-            child: Center(child: Text('Belum ada soal untuk pelajaran ini.')),
-          )
-        else
-          ...List.generate(daftarSoalMapel.length, (idx) {
-            final soal = daftarSoalMapel[idx];
-            final hurufKunci = String.fromCharCode(65 + soal.jawaban);
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: ClayCard(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 16,
-                      backgroundColor: const Color(0xFFEDE9FE),
-                      child: Text(
-                        '${idx + 1}',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF7C5CFA),
+        ...List.generate(daftarSoalMapel.length, (idx) {
+          final soal = daftarSoalMapel[idx];
+          final hurufKunci = String.fromCharCode(65 + soal.jawaban);
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: ClayCard(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 16,
+                    backgroundColor: const Color(0xFFEDE9FE),
+                    child: Text(
+                      '${idx + 1}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF7C5CFA),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          soal.pertanyaan,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            color: Color(0xFF2D264B),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Kunci: $hurufKunci.${soal.pilihan[soal.jawaban]}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.green,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Hapus Soal',
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      color: Colors.red,
+                    ),
+                    onPressed: () => _konfirmasiHapusSoal(soal),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  // 4. KELOLA KUIS SPESIAL BERBATAS WAKTU
+  Widget _kelolaKuisSpesialSection() {
+    return ValueListenableBuilder<KuisSpesialConfig>(
+      valueListenable: AppSession.kuisSpesial,
+      builder: (context, config, _) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Form Pengaturan Judul & Batas Waktu
+            ClayCard(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.timer_rounded, color: Colors.orange),
+                      SizedBox(width: 8),
+                      Text(
+                        'Atur Jadwal & Batas Waktu Kuis Spesial',
+                        style: TextStyle(
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF2D264B),
                         ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: _judulSpesialCtrl,
+                    decoration: _inputStyle('Judul Kuis Spesial'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _durasiSpesialCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: _inputStyle(
+                      'Batas Waktu Pengerjaan (dalam Detik, misal: 60)',
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            soal.pertanyaan,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                              color: Color(0xFF2D264B),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Kunci: $hurufKunci. ${soal.pilihan[soal.jawaban]}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.green,
-                            ),
-                          ),
-                        ],
+                  ),
+                  const SizedBox(height: 14),
+                  ElevatedButton.icon(
+                    onPressed: _simpanPengaturanSpesial,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.orange.shade700,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    IconButton(
-                      tooltip: 'Hapus Soal',
-                      icon: const Icon(
-                        Icons.delete_outline_rounded,
-                        color: Colors.red,
-                      ),
-                      onPressed: () => _konfirmasiHapusSoal(soal),
+                    icon: const Icon(Icons.check_circle_rounded),
+                    label: const Text(
+                      'Simpan Judul & Batas Waktu',
+                      style: TextStyle(fontWeight: FontWeight.bold),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            );
-          }),
-      ],
+            ),
+            const SizedBox(height: 18),
+
+            // Form Tambah Soal Khusus Kuis Spesial
+            ClayCard(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Tambah Soal untuk Kuis Spesial',
+                    style: TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF2D264B),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _tanyaSpesialCtrl,
+                    maxLines: 2,
+                    decoration: _inputStyle('Pertanyaan Kuis Spesial'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _spesialACtrl,
+                    decoration: _inputStyle('Pilihan A'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _spesialBCtrl,
+                    decoration: _inputStyle('Pilihan B'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _spesialCCtrl,
+                    decoration: _inputStyle('Pilihan C'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _spesialDCtrl,
+                    decoration: _inputStyle('Pilihan D'),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<int>(
+                    initialValue: _kunciSpesial,
+                    decoration: _inputStyle('Kunci Jawaban Benar'),
+                    items: const [
+                      DropdownMenuItem(value: 0, child: Text('Jawaban A')),
+                      DropdownMenuItem(value: 1, child: Text('Jawaban B')),
+                      DropdownMenuItem(value: 2, child: Text('Jawaban C')),
+                      DropdownMenuItem(value: 3, child: Text('Jawaban D')),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => _kunciSpesial = v);
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  ElevatedButton.icon(
+                    onPressed: _simpanSoalSpesial,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF7C5CFA),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text(
+                      'Tambah ke Daftar Soal Spesial',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+
+            // Daftar Soal Kuis Spesial Aktif
+            Text(
+              'Daftar Soal Kuis Spesial (${config.daftarSoal.length} Soal • ${config.durasiDetik} Detik)',
+              style: const TextStyle(
+                fontSize: 16.5,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF2D264B),
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (config.daftarSoal.isEmpty)
+              const ClayCard(
+                child: Center(
+                  child: Text(
+                    'Belum ada soal di Kuis Spesial. Tambahkan di atas!',
+                  ),
+                ),
+              )
+            else
+              ...List.generate(config.daftarSoal.length, (idx) {
+                final soal = config.daftarSoal[idx];
+                final hurufKunci = String.fromCharCode(65 + soal.jawaban);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: ClayCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 16,
+                          backgroundColor: Colors.amber.shade100,
+                          child: Text(
+                            '${idx + 1}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.orange.shade900,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                soal.pertanyaan,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
+                                  color: Color(0xFF2D264B),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Kunci: $hurufKunci.${soal.pilihan[soal.jawaban]}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.green,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Hapus Soal Spesial',
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            color: Colors.red,
+                          ),
+                          onPressed: () => AppSession.hapusSoalSpesial(idx),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+          ],
+        );
+      },
     );
   }
 
