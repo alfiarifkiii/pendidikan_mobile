@@ -112,7 +112,7 @@ class ProfileScreen extends StatelessWidget {
                   _buildAnggotaItem(
                     nomor: '2',
                     nama: 'Revalina',
-                    npm: '5520124002',
+                    npm: '5520124027',
                   ),
 
                   // --- ANGGOTA 3 ---
@@ -126,7 +126,7 @@ class ProfileScreen extends StatelessWidget {
                   _buildAnggotaItem(
                     nomor: '4',
                     nama: 'Revaldi',
-                    npm: '5520124004',
+                    npm: '5520124146',
                   ),
                 ],
               ),
